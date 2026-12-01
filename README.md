@@ -1,10 +1,44 @@
-English | [简体中文](README_zh.md)
-
 # operator-vlm-action-policy
+
+[English](README.md) | [简体中文](README_zh.md)
 
 A persistent Dora node implementing section 2, “Option A · Standalone VLM Policy,” of DESIGN_zh.html. Task instructions, dual-camera images, and proprioceptive state enter the same process. The node calls a VLM API directly or invokes an in-process local model plugin to generate an H×D action chunk. After validation, it sends actions to the benchmark one step at a time, waiting for an environment acknowledgment after each action. After executing M steps, it discards the remaining H−M steps and replans.
 
 This version implements only `standalone`; `vla_conditioned` is rejected at startup. It neither calls the existing operator-vlm-policy service nor adds a ToolEndpoint. The default environment pins `dora-rs==0.4.1`, `forge-msgs==1.2.0`, and Python 3.12; dependencies are locked in `uv.lock`.
+
+## Node interfaces and wiring
+
+Use a VLM to turn benchmark observations and task instructions into actions. The LIBERO and RoboTwin examples wire different image aliases and action consumers.
+
+| Entry point | Inputs | Outputs | Typical upstream | Typical downstream |
+| --- | --- | --- | --- | --- |
+| `operator-vlm-action-policy` | `tick`, `policy_command`, `proprio_state`, `image/*`, `benchmark_result` | `action`, `action_chunk`, `policy_state`, `policy_error` | benchmark / sensor | benchmark / controller |
+
+Declared commands · [pyproject.toml](pyproject.toml) (`operator-vlm-action-policy`)
+
+Port definitions · [contracts.py](src/vlm_action_policy/contracts.py) · [main.py](src/vlm_action_policy/main.py) · [runtime.py](src/vlm_action_policy/runtime.py)
+
+Example connections
+
+- [examples/gpt6_vlm/dataflow.yaml](examples/gpt6_vlm/dataflow.yaml) — `libero_benchmark/policy_command` → `operator-vlm-action-policy/policy_command` · `operator-vlm-action-policy/action` → `libero_benchmark/action`
+- [examples/robotwin/dataflow.yaml](examples/robotwin/dataflow.yaml) — `robotwin_bridge/policy_command` → `operator-vlm-action-policy/policy_command` · `operator-vlm-action-policy/action` → `robotwin_bridge/action`
+
+### Endpoints and Tool bindings
+
+This node has no Forge ToolEndpoint registration. Its Dora ports are the integration surface.
+
+| Tool ID in the example profile | Endpoint / operation | Binding source |
+| --- | --- | --- |
+| `libero.benchmark.describe` | `benchmark.controller / describe` | [operator-vlm-action-policy / gateway.yaml](examples/gpt6_vlm/gateway.yaml) |
+| `libero.benchmark.run` | `benchmark.controller / run` | [operator-vlm-action-policy / gateway.yaml](examples/gpt6_vlm/gateway.yaml) |
+
+The example profile binds these Tools to other provider nodes in the Skill.
+
+### Version lines
+
+| Branch | Runtime family | Source for this line |
+| --- | --- | --- |
+| `main` | Forge 1.x | [pyproject.toml](pyproject.toml) · [interface](src/vlm_action_policy/main.py) |
 
 ## Running from source
 
