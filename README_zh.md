@@ -1,8 +1,44 @@
 # operator-vlm-action-policy
 
+[English](README.md) | [简体中文](README_zh.md)
+
 实现 DESIGN_zh.html 第 2 点「方案 A · VLM 独立策略」的常驻 Dora 节点。任务指令、双相机图像和本体状态进入同一进程，由节点直接调用 VLM API，或调用进程内本地模型插件；生成 H×D 动作片段，校验后逐步向 benchmark 发送动作。每个动作等待环境回执，执行 M 步后丢弃剩余 H−M 步并重新规划。
 
 本版只实现 `standalone`。`vla_conditioned` 会在启动时被拒绝。没有调用已有 operator-vlm-policy 服务，也没有新增 ToolEndpoint。默认固定 `dora-rs==0.4.1`、`forge-msgs==1.2.0`、Python 3.12；uv.lock 锁定依赖。
+
+## 节点接口与接线
+
+将评测观测和任务指令转化为动作。LIBERO 与 RoboTwin 示例使用不同的相机输入别名，动作接收方也不同。
+
+| 运行入口 | 输入 | 输出 | 常见上游类型 | 常见下游类型 |
+| --- | --- | --- | --- | --- |
+| `operator-vlm-action-policy` | `tick`, `policy_command`, `proprio_state`, `image/*`, `benchmark_result` | `action`, `action_chunk`, `policy_state`, `policy_error` | 评测节点 / 传感器 | 评测节点 / 控制器 |
+
+命令定义 · [pyproject.toml](pyproject.toml) (`operator-vlm-action-policy`)
+
+端口定义 · [contracts.py](src/vlm_action_policy/contracts.py) · [main.py](src/vlm_action_policy/main.py) · [runtime.py](src/vlm_action_policy/runtime.py)
+
+示例接线
+
+- [examples/gpt6_vlm/dataflow.yaml](examples/gpt6_vlm/dataflow.yaml) — `libero_benchmark/policy_command` → `operator-vlm-action-policy/policy_command` · `operator-vlm-action-policy/action` → `libero_benchmark/action`
+- [examples/robotwin/dataflow.yaml](examples/robotwin/dataflow.yaml) — `robotwin_bridge/policy_command` → `operator-vlm-action-policy/policy_command` · `operator-vlm-action-policy/action` → `robotwin_bridge/action`
+
+### Endpoint 注册与 Tool 映射
+
+本仓节点通过 Dora 端口接入，未注册 Forge ToolEndpoint。
+
+| 示例 profile 中的 Tool ID | Endpoint / operation | 映射来源 |
+| --- | --- | --- |
+| `libero.benchmark.describe` | `benchmark.controller / describe` | [operator-vlm-action-policy / gateway.yaml](examples/gpt6_vlm/gateway.yaml) |
+| `libero.benchmark.run` | `benchmark.controller / run` | [operator-vlm-action-policy / gateway.yaml](examples/gpt6_vlm/gateway.yaml) |
+
+这些 Tool 由示例 Skill 中的其他提供节点承接。
+
+### 版本适用范围
+
+| 分支 | 运行环境 | 对应版本源码 |
+| --- | --- | --- |
+| `main` | Forge 1.x | [pyproject.toml](pyproject.toml) · [接口实现](src/vlm_action_policy/main.py) |
 
 ## 源码运行
 
